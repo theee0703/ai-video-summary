@@ -1,5 +1,5 @@
 {
- "說明": "頻道清單可以自己增減；min_minutes＝只挑超過幾分鐘的影片；max_age_days＝優先挑幾天內的新片，找不到再放寬到 fallback_age_days。 preferences＝選片偏好順序；不在清單的頻道需訂閱數 ≥ min_followers_unlisted 才會考慮，30 天內被選中 2 次會自動加入清單。 待看清單：前幾名沒被選到且總分 ≥ backlog_min_total 的片，保留 backlog_days 天，每天仍可被選；週末（weekend_extra）會從清單加做一支。",
+ "說明": "頻道清單可以自己增減。categories＝四個領域，每天每個領域第一名總分 ≥ category_min_total（滿分 30）才做；沒被選中但 ≥ backlog_min_total 的進待看清單（保留 backlog_days 天，每天一起比）。不在清單的頻道需訂閱數 ≥ min_followers_unlisted，30 天內被選中 2 次會自動加入清單。",
  "channels": [
   {
    "name": "All-In Podcast",
@@ -44,23 +44,87 @@
   {
    "name": "Moonshots",
    "url": "https://www.youtube.com/@peterdiamandis/videos"
+  },
+  {
+   "name": "Invest Like the Best",
+   "url": "https://www.youtube.com/@joincolossus/videos",
+   "added": "2026-11-29 補投資與晶片來源"
+  },
+  {
+   "name": "Odd Lots",
+   "url": "https://www.youtube.com/@BloombergPodcasts/videos",
+   "added": "2026-11-29 補投資與晶片來源"
+  },
+  {
+   "name": "Equity Mates",
+   "url": "https://www.youtube.com/@EquityMates/videos",
+   "added": "2026-11-29 補投資與晶片來源"
+  },
+  {
+   "name": "Chip Stock Investor",
+   "url": "https://www.youtube.com/@chipstockinvestor/videos",
+   "added": "2026-11-29 補投資與晶片來源"
+  },
+  {
+   "name": "TechTechPotato",
+   "url": "https://www.youtube.com/@TechTechPotato/videos",
+   "added": "2026-11-29 補投資與晶片來源"
+  },
+  {
+   "name": "Hard Fork",
+   "url": "https://www.youtube.com/@hardfork/videos",
+   "added": "2026-11-29 補投資與晶片來源"
+  },
+  {
+   "name": "Big Technology Podcast",
+   "url": "https://www.youtube.com/@BigTechnologyPodcast/videos",
+   "added": "2026-11-29 補投資與晶片來源"
   }
  ],
- "min_minutes": 35,
- "max_age_days": 4,
- "fallback_age_days": 10,
- "target_minutes": "12～15",
+ "min_minutes": 20,
+ "max_age_days": 7,
  "copy_to": "~/Library/Mobile Documents/com~apple~CloudDocs/AI晶片日報",
  "keep_sources_days": 7,
- "preferences": "1 晶片與資料中心硬體（GPU、TPU、先進製程、封裝、電力與散熱）；2 AI 公司策略與產業版圖；3 AI 研究突破與模型能力；4 投資與市場",
  "min_followers_unlisted": 50000,
  "news_queries": [
   "AI chips",
   "Nvidia OR TSMC OR semiconductor",
   "OpenAI OR Anthropic OR \"Google Gemini\"",
-  "AI data center"
+  "AI data center",
+  "stock market AI investing"
  ],
  "backlog_days": 21,
- "backlog_min_total": 22,
- "weekend_extra": true
+ "backlog_min_total": 18,
+ "weekend_extra": false,
+ "categories": [
+  {
+   "key": "chips",
+   "name": "晶片與資料中心硬體",
+   "target": "12～15",
+   "chapters": "7～10",
+   "clips": "6～9"
+  },
+  {
+   "key": "industry",
+   "name": "AI公司策略與產業",
+   "target": "12～15",
+   "chapters": "7～10",
+   "clips": "6～9"
+  },
+  {
+   "key": "research",
+   "name": "AI研究與模型能力",
+   "target": "10～12",
+   "chapters": "6～8",
+   "clips": "5～7"
+  },
+  {
+   "key": "invest",
+   "name": "投資與市場",
+   "target": "8～10",
+   "chapters": "5～7",
+   "clips": "4～6"
+  }
+ ],
+ "category_min_total": 20
 }

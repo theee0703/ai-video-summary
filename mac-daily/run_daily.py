@@ -101,27 +101,52 @@ def save_backlog(rest, byid, exclude=None):
     jsave(sorted([b for b in bl.values() if b["id"] not in hist], key=lambda b: -(b.get("total") or 0)), f"{D}/backlog.json")
 
 
+def cats():
+    return CFG["categories"]
+
+
+def sizing(cat_key, minutes):
+    """依領域與原片長度決定成片長度、段落數、原片總長。"""
+    c = next((c for c in cats() if c["key"] == cat_key), cats()[0])
+    if minutes < 35:
+        return dict(target="6～8", chapters="4～5", clips="3～4")
+    return dict(target=c["target"], chapters=c["chapters"], clips=c["clips"])
+
+
 def step_pick(DAY, forced):
+    """指定影片（加做）用：寫 pick.json。"""
     p = f"{DAY}/pick.json"
+    if os.path.exists(p):
+        return jload(p)
+    m = meta(forced)
+    bl = {b["id"]: b for b in load_backlog()}
+    cat = bl.get(forced, {}).get("category", "industry")
+    minutes = round(m["duration"] / 60)
+    pick = dict(id=forced, channel=m.get("channel") or m.get("uploader", ""), title=m["title"], minutes=minutes,
+                reason="手動指定", desc=(m.get("description") or "")[:1500], channel_url=m.get("channel_url", ""),
+                category=cat, **sizing(cat, minutes))
+    jsave(pick, p); return pick
+
+
+def select_today(ROOTDAY):
+    """每個領域各挑一支，分數過門檻才做。結果存 picks.json 與 選片.md。"""
+    p = f"{ROOTDAY}/picks.json"
     if os.path.exists(p):
         return jload(p)
     history = jload(f"{D}/history.json", [])
     hist = {h["id"] for h in history}
-    if forced:
-        m = meta(forced)
-        pick = dict(id=forced, channel=m.get("channel") or m.get("uploader", ""), title=m["title"],
-                    minutes=round(m["duration"] / 60), reason="手動指定", desc=(m.get("description") or "")[:1500],
-                    channel_url=m.get("channel_url", ""))
-        jsave(pick, p); return pick
-    # (1) 這幾天的大事
+    catdesc = "\n".join(f"- {c['key']}：{c['name']}" for c in cats())
+    # (1) 這幾天的大事＋各領域搜尋關鍵字
     heads = news_headlines()
     log(f"  讀到 {len(heads)} 則近 3 天新聞標題")
-    ev = G.gen_json(f"""下面是最近 3 天 AI 與晶片產業的英文新聞標題。
-請整理出最重要的 5 件事（繁體中文，各一句），並寫 4 個英文 YouTube 搜尋關鍵字，用來找「深入討論這些大事的長篇訪談或 podcast」。
-只輸出 JSON：{{"events": ["..."], "queries": ["..."]}}
+    ev = G.gen_json(f"""下面是最近 3 天科技與市場的英文新聞標題。
+請整理出最重要的 6 件事（繁體中文，各一句），並為每個領域各寫 2 個英文 YouTube 搜尋關鍵字，用來找「深入討論這些大事或該領域的長篇訪談、podcast」。
+領域：
+{catdesc}
+只輸出 JSON：{{"events": ["..."], "queries": {{"chips": ["..", ".."], "industry": [..], "research": [..], "invest": [..]}}}}
 標題：
-""" + "\n".join(heads), "整理大事") if heads else {"events": [], "queries": []}
-    # (2) 候選：固定頻道＋依大事搜尋
+""" + "\n".join(heads), "整理大事") if heads else {"events": [], "queries": {}}
+    # (2) 候選：固定頻道＋各領域搜尋＋待看清單
     listed = {c["url"].split("/@")[-1].split("/")[0].lower() for c in CFG["channels"]}
     cands = {}
     for ch in CFG["channels"]:
@@ -129,80 +154,107 @@ def step_pick(DAY, forced):
         if es is None:
             log("  頻道讀取失敗，略過：", ch["name"]); continue
         for e in es:
-            cands.setdefault(e.get("id"), dict(e, src="固定頻道"))
-    for q in ev.get("queries", [])[:4]:
-        for e in flat_list(f"ytsearchdate15:{q}", 15) or []:
-            cands.setdefault(e.get("id"), dict(e, src="依大事搜尋"))
+            cands.setdefault(e.get("id"), e)
+    qs = ev.get("queries") or {}
+    for key in [c["key"] for c in cats()]:
+        for q in (qs.get(key) or [])[:2]:
+            for e in flat_list(f"ytsearchdate12:{q}", 12) or []:
+                cands.setdefault(e.get("id"), e)
     cands = {k: v for k, v in cands.items() if k and k not in hist and (v.get("duration") or 0) >= CFG["min_minutes"] * 60}
     log(f"  符合長度的候選 {len(cands)} 支，讀取詳細資料")
-    details = []
-    for vid, e in list(cands.items())[:40]:
-        m = meta(vid)
+    details, why = [], {"太舊": 0, "小頻道": 0, "讀不到": 0}
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(6) as ex:
+        metas = list(ex.map(meta, list(cands)[:160]))
+    for vid, m in zip(list(cands)[:160], metas):
+        if not m:
+            why["讀不到"] += 1
         if not m or m.get("live_status") in ("is_upcoming", "is_live") or not m.get("upload_date"):
             continue
         handle = (m.get("uploader_id") or "").lstrip("@").lower()
         is_listed = handle in listed
         followers = m.get("channel_follower_count") or 0
         if not is_listed and followers < CFG.get("min_followers_unlisted", 50000):
-            continue  # 不在清單又太小的頻道不考慮，避免農場內容
+            why["小頻道"] += 1; continue
         age = (TODAY - datetime.datetime.strptime(m["upload_date"], "%Y%m%d").date()).days
+        if age > CFG["max_age_days"]:
+            why["太舊"] += 1; continue
         chapters = "；".join(c.get("title", "") for c in (m.get("chapters") or [])[:25])
         details.append(dict(id=vid, channel=m.get("channel", ""), channel_url=m.get("channel_url", ""), handle=handle,
                             listed=is_listed, followers=followers, title=m["title"], minutes=round(m["duration"] / 60),
                             age_days=age, chapters=chapters, desc=(m.get("description") or "")[:1500]))
-    pool = []
-    for max_age in (CFG["max_age_days"], CFG["fallback_age_days"]):
-        pool = [x for x in details if x["age_days"] <= max_age]
-        if pool:
-            break
-    # 待看清單：之前高分但沒被選到的片，21 天內都還有機會
-    backlog = [b for b in load_backlog() if b["id"] not in hist]
-    ids = {x["id"] for x in pool}
-    pool += [dict(b, backlog=True) for b in backlog if b["id"] not in ids]
-    if not pool:
-        raise SystemExit("找不到符合條件的新影片（近期都沒有新長片）")
+    log(f"  可用 {len(details)} 支；排除：" + "、".join(f"{k} {v}" for k, v in why.items()))
+    ids = {x["id"] for x in details}
+    details += [dict(b, backlog=True) for b in load_backlog() if b["id"] not in hist and b["id"] not in ids]
+    if not details:
+        raise SystemExit("找不到符合條件的新影片")
     recent = [h for h in history if (TODAY - datetime.date.fromisoformat(h["date"][:10])).days <= 7]
     listing = "\n".join(
-        f"- id={x['id']}｜{x['channel']}（{'常用頻道' if x['listed'] else '搜尋找到，訂閱 ' + str(x['followers'])}）｜{x['title']}｜{x['minutes']} 分鐘｜{x.get('age_days', '?')} 天前{'｜待看清單（之前高分沒選到，不因較舊扣分）' if x.get('backlog') else ''}"
-        f"\n  章節：{x.get('chapters', '')[:500] or '無'}\n  簡介：{x.get('desc', '')[:400]}" for x in pool)
-    ans = G.gen_json(f"""你在挑今天要濃縮成 12～15 分鐘繁中解說的一支英文長影片。目標：在有限時間內，先聽到最值得聽的內容。
-內容偏好（由高到低）：{CFG.get('preferences', '')}
-這幾天的產業大事：
+        f"- id={x['id']}｜{x['channel']}（{'常用頻道' if x.get('listed') else '搜尋找到，訂閱 ' + str(x.get('followers', '?'))}）｜{x['title']}｜{x['minutes']} 分鐘｜{x.get('age_days', '?')} 天前"
+        f"{'｜待看清單（之前高分沒選到，不因較舊扣分）' if x.get('backlog') else ''}"
+        f"\n  章節：{x.get('chapters', '')[:400] or '無'}\n  簡介：{x.get('desc', '')[:350]}" for x in details)
+    ans = G.gen_json(f"""你在替每天的學習影片選片。每個領域各選一支英文長影片濃縮成繁中解說。
+領域：
+{catdesc}
+這幾天的大事：
 {chr(10).join('- ' + e for e in ev.get('events', [])) or '（無資料）'}
 最近 7 天已經做過的影片（同主題要扣分）：
 {chr(10).join('- ' + h['title'] for h in recent) or '（無）'}
 
-請給每支候選 1～5 分：
-- 重要性：是否談到這幾天的大事、或對產業影響大的題目
-- 資訊密度：從章節與簡介判斷，有沒有新資訊、數字、具體觀點，而不是閒聊或宣傳
-- 來賓份量：公司執行長、創辦人、研究者等第一手說法較高；一般評論較低
-- 新鮮度：跟最近 7 天做過的主題重複就低
-- 偏好：符合上面內容偏好的程度
-total＝重要性×2＋資訊密度×2＋偏好×2＋來賓份量＋新鮮度。
+請對「每一支」候選：
+- category：歸到最符合的一個領域 key（都不相關就填 none）
+- 各給 1～5 分：重要性（是否談到這幾天的大事、或影響大的題目）、資訊密度（從章節與簡介判斷有沒有新資訊、數字、具體觀點，而不是閒聊或宣傳）、來賓份量（公司執行長、創辦人、研究者、一線投資人等第一手說法較高）、新鮮度（跟最近 7 天做過的主題重複就低）
+- total＝重要性×2＋資訊密度×2＋來賓份量＋新鮮度（滿分 30）
+- reason：一句繁體中文理由
 候選：
 {listing}
-只輸出 JSON：{{"ranking": [{{"id": "...", "scores": {{"重要性": n, "資訊密度": n, "來賓份量": n, "新鮮度": n, "偏好": n}}, "total": n, "reason": "一句繁體中文理由"}}]}}，依 total 由高到低，最多 5 支。""", "挑片打分", temperature=0.3)
-    byid = {x["id"]: x for x in pool}
-    ranking = [r | {"title": byid[r["id"]]["title"], "channel": byid[r["id"]]["channel"], "minutes": byid[r["id"]]["minutes"]}
-               for r in ans.get("ranking", []) if r.get("id") in byid]
-    if not ranking:
-        ranking = [dict(id=pool[0]["id"], total=0, reason="打分失敗，取最新一支", title=pool[0]["title"],
-                        channel=pool[0]["channel"], minutes=pool[0]["minutes"])]
-    save_backlog(ranking[1:], byid, exclude=ranking[0]["id"])
-    x = byid[ranking[0]["id"]]
-    if not x.get("desc"):
-        m = meta(x["id"]) or {}
-        x["desc"] = (m.get("description") or "")[:1500]
-    pick = dict(id=x["id"], channel=x["channel"], channel_url=x.get("channel_url", ""), handle=x.get("handle", ""), listed=x.get("listed", False),
-                title=x["title"], minutes=x["minutes"], reason=ranking[0].get("reason", ""), desc=x["desc"],
-                events=ev.get("events", []), ranking=ranking[:3])
-    md = ["# 今日選片", "", f"候選 {len(pool)} 支（其中待看清單 {sum(1 for x in pool if x.get('backlog'))} 支）；打分：重要性×2＋資訊密度×2＋偏好×2＋來賓份量＋新鮮度，滿分 35", "", "## 這幾天的大事"] + [f"- {e}" for e in pick["events"]] + ["", "## 前三名"]
-    for i, r in enumerate(ranking[:3], 1):
-        sc = "、".join(f"{k}{v}" for k, v in (r.get("scores") or {}).items())
-        md.append(f"{i}. {r['title']}（{r['channel']}，{r['minutes']} 分鐘）總分 {r.get('total')}（{sc}）：{r.get('reason', '')}")
-        md.append(f"   https://www.youtube.com/watch?v={r['id']}　加做這支：bash ~/claude-ai-video-summary/daily/daily.sh --extra {r['id']}")
-    open(f"{DAY}/選片.md", "w", encoding="utf-8").write("\n".join(md) + "\n")
-    jsave(pick, p); return pick
+只輸出 JSON：{{"items": [{{"id": "...", "category": "...", "scores": {{"重要性": n, "資訊密度": n, "來賓份量": n, "新鮮度": n}}, "total": n, "reason": "..."}}]}}""", "挑片打分", temperature=0.3)
+    byid = {x["id"]: x for x in details}
+    scored = []
+    for r in ans.get("items", []):
+        if r.get("id") in byid and r.get("category") in {c["key"] for c in cats()}:
+            x = byid[r["id"]]
+            scored.append(dict(r, title=x["title"], channel=x["channel"], minutes=x["minutes"]))
+    scored.sort(key=lambda r: -(r.get("total") or 0))
+    th = CFG.get("category_min_total", 20)
+    picks, md = [], ["# 今日選片", "",
+                     f"候選 {len(details)} 支（其中待看清單 {sum(1 for x in details if x.get('backlog'))} 支）。打分：重要性×2＋資訊密度×2＋來賓份量＋新鮮度，滿分 30；每個領域第一名 ≥ {th} 分才做。",
+                     "", "## 這幾天的大事"] + [f"- {e}" for e in ev.get("events", [])] + [""]
+    for i, c in enumerate(cats(), 1):
+        rows = [r for r in scored if r["category"] == c["key"]]
+        md.append(f"## {i}. {c['name']}")
+        if not rows:
+            md.append("- 今天沒有這個領域的候選，不做。"); md.append(""); continue
+        top = rows[0]
+        made = top.get("total", 0) >= th
+        md.append(f"- {'✅ 做這支' if made else '⏭ 跳過（最高分未達門檻）'}")
+        for j, r in enumerate(rows[:3], 1):
+            sc = "、".join(f"{k}{v}" for k, v in (r.get("scores") or {}).items())
+            md.append(f"  {j}. {r['title']}（{r['channel']}，{r['minutes']} 分鐘）總分 {r.get('total')}（{sc}）：{r.get('reason', '')}")
+            md.append(f"     https://www.youtube.com/watch?v={r['id']}　加做：bash ~/claude-ai-video-summary/daily/daily.sh --extra {r['id']}")
+        md.append("")
+        if made:
+            x = byid[top["id"]]
+            picks.append(dict(id=x["id"], channel=x["channel"], channel_url=x.get("channel_url", ""), handle=x.get("handle", ""),
+                              listed=x.get("listed", False), title=x["title"], minutes=x["minutes"], reason=top.get("reason", ""),
+                              desc=x.get("desc", ""), category=c["key"], category_name=c["name"], order=i,
+                              scores=top.get("scores"), total=top.get("total"), **sizing(c["key"], x["minutes"])))
+    # 待看清單：沒被選中但分數夠高的
+    chosen = {p_["id"] for p_ in picks}
+    bl = {b["id"]: b for b in load_backlog()}
+    for r in scored:
+        if r["id"] in chosen:
+            bl.pop(r["id"], None); continue
+        if r.get("total", 0) >= CFG.get("backlog_min_total", 18):
+            x = byid[r["id"]]
+            keep = {k: x[k] for k in ("id", "channel", "channel_url", "handle", "listed", "followers", "title", "minutes", "age_days", "chapters", "desc") if k in x}
+            bl[r["id"]] = dict(keep, category=r["category"], total=r.get("total"), reason=r.get("reason", ""),
+                               added=bl.get(r["id"], {}).get("added", TODAY.isoformat()))
+    jsave(sorted(bl.values(), key=lambda b: -(b.get("total") or 0)), f"{D}/backlog.json")
+    md.append(f"待看清單目前 {len(bl)} 支（保留 {CFG.get('backlog_days', 21)} 天，每天仍會一起比）。")
+    open(f"{ROOTDAY}/選片.md", "w", encoding="utf-8").write("\n".join(md) + "\n")
+    out = dict(events=ev.get("events", []), picks=picks)
+    jsave(out, p); return out
 
 
 # ---------------------------------------------------------------- 2 下載
@@ -271,7 +323,7 @@ def step_plan(DAY, pick, words):
     if os.path.exists(p):
         return jload(p)
     total = words[-1][2]
-    prompt = f"""你要把一支英文長影片濃縮成一支 {CFG['target_minutes']} 分鐘的繁體中文解說影片，用來學 AI 與晶片產業知識。
+    prompt = f"""你要把一支英文長影片濃縮成一支 {pick.get('target', '12～15')} 分鐘的繁體中文解說影片，用來學習這個主題。
 影片：{pick['channel']}｜{pick['title']}｜全長 {mmss(total)}
 影片簡介（人名、公司名拼法以這裡為準；逐字稿是機器聽寫，人名可能拼錯）：{pick.get('desc', '')[:1200]}
 數字與事實只能來自逐字稿，聽不清楚的數字寧可不提，不要自己補。
@@ -280,11 +332,11 @@ def step_plan(DAY, pick, words):
 1. intro：開場旁白 3～5 句（不要提到觀眾是誰、不要說「適合誰看」）。說這是哪個節目、誰在談、這集最重要的結論是什麼、為什麼值得看，最後一句引導「先看三個最精彩的片段，後面完整整理時你會再看到它們的來龍去脈」。
 2. highlights：全片最精彩、最有觀點或最有資訊量的 3 個片段（每段 10～25 秒），照原片時間先後排。
 3. bridge：1～2 句，引導「接下來照時間順序，完整整理這一集」。
-4. chapters：照原片時間順序，把整集分成 7～10 段，涵蓋全片主要內容，不要只挑精華。每段有：
+4. chapters：照原片時間順序，把整集分成 {pick.get('chapters', '7～10')} 段，涵蓋全片主要內容，不要只挑精華。每段有：
    - title：中文段落標題（不超過 14 字）
    - narration：3～6 句旁白，交代這段在談什麼、背景、關鍵論點與數字（包含沒有剪進來的部分）
    - clips：1～2 個原片片段（每段 25～80 秒），選最能代表這段論點的話，片段要從一句話開頭開始、到一句話講完結束
-   所有 chapters 的 clips 加起來約 6～9 分鐘。前面 highlights 的片段可以在對應段落再出現（較長版本）。
+   所有 chapters 的 clips 加起來約 {pick.get('clips', '6～9')} 分鐘。前面 highlights 的片段可以在對應段落再出現（較長版本）。
 5. outro：總結 3～5 句：這集的重點、對產業或投資的意義、一句收尾。
 
 {LINE_RULE}
@@ -572,7 +624,8 @@ def step_render(DAY, pick, plan, clips):
         log("  合成", sid)
     open(f"{TMP}/list.txt", "w").write("".join(f"file '{f}'\n" for f in files))
     safe = re.sub(r"[\\/:*?\"<>|]", "", plan.get("title_zh", pick["id"]))[:30]
-    final = f"{ROOT}/out/daily/{TODAY.isoformat()}_{safe}.mp4"
+    cat = (str(pick.get("order", "")) + pick["category_name"] + "_") if pick.get("category_name") else ""
+    final = f"{ROOT}/out/daily/{TODAY.isoformat()}_{cat}{safe}.mp4"
     os.makedirs(os.path.dirname(final), exist_ok=True)
     run([FF, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", f"{TMP}/list.txt", "-c", "copy",
          "-movflags", "+faststart", final + ".tmp.mp4"])
@@ -589,7 +642,7 @@ def step_deliver(DAY, pick, plan, final):
         shutil.copy2(final, dest); copied = "，已複製到 iCloud 雲碟"
     hist = jload(f"{D}/history.json", [])
     hist.append(dict(id=pick["id"], date=TODAY.isoformat(), title=pick["title"], channel=pick["channel"],
-                     handle=pick.get("handle", ""), video=os.path.basename(final)))
+                     handle=pick.get("handle", ""), category=pick.get("category", ""), video=os.path.basename(final)))
     jsave(hist, f"{D}/history.json")
     # 頻道清單自動學習：不在清單的頻道，30 天內被選中 2 次就加進常用清單
     h = pick.get("handle")
@@ -614,27 +667,8 @@ def step_deliver(DAY, pick, plan, final):
     log("完成：", final, copied)
 
 
-def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--video"); ap.add_argument("--day")
-    ap.add_argument("--extra", help="加做指定影片（不影響當天主影片）")
-    ap.add_argument("--backlog", action="store_true", help="從待看清單挑分數最高的一支加做（週末用）")
-    a = ap.parse_args()
-    global TODAY
-    if a.day:
-        TODAY = datetime.date.fromisoformat(a.day)
-    if a.backlog:
-        hist = {h["id"] for h in jload(f"{D}/history.json", [])}
-        bl = [b for b in load_backlog() if b["id"] not in hist]
-        if not bl:
-            log("待看清單是空的，週末加做略過"); return
-        a.extra = bl[0]["id"]
-    if a.extra:
-        a.video = a.extra
-    DAY = f"{D}/days/{TODAY.isoformat()}" + (f"_{a.extra}" if a.extra else ""); os.makedirs(DAY, exist_ok=True)
-    if os.path.exists(f"{DAY}/DONE"):
-        log("今天已經做好了：", open(f"{DAY}/DONE").read()); return
-    log("== AI 晶片日報", TODAY)
-    log("1 挑片"); pick = step_pick(DAY, a.video); log(f"  {pick['channel']}｜{pick['title']}｜{pick['minutes']} 分鐘｜{pick.get('reason', '')}")
+def make_video(DAY, pick):
+    log(f"== {pick.get('category_name', '加做')}｜{pick['channel']}｜{pick['title']}｜{pick['minutes']} 分鐘")
     log("2 下載"); step_fetch(DAY, pick)
     log("3 逐字稿"); words = step_transcript(DAY); log(f"  {len(words)} 字")
     log("4 寫稿"); plan = step_plan(DAY, pick, words)
@@ -644,6 +678,54 @@ def main():
     log("6 配音"); step_tts(DAY, plan)
     log("7 合成"); final = step_render(DAY, pick, plan, clips)
     log("8 交付"); step_deliver(DAY, pick, plan, final)
+    return final
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("--day")
+    ap.add_argument("--extra", help="加做指定影片 id")
+    ap.add_argument("--backlog", action="store_true", help="從待看清單挑分數最高的一支加做")
+    a = ap.parse_args()
+    global TODAY
+    if a.day:
+        TODAY = datetime.date.fromisoformat(a.day)
+    if a.backlog:
+        if not CFG.get("weekend_extra", False):
+            log("週末加做已關閉（改成每天各領域各一支）"); return
+        hist = {h["id"] for h in jload(f"{D}/history.json", [])}
+        bl = [b for b in load_backlog() if b["id"] not in hist]
+        if not bl:
+            log("待看清單是空的，略過"); return
+        a.extra = bl[0]["id"]
+    if a.extra:
+        DAY = f"{D}/days/{TODAY.isoformat()}_{a.extra}"; os.makedirs(DAY, exist_ok=True)
+        if os.path.exists(f"{DAY}/DONE"):
+            log("這支已經做好了"); return
+        log("== 加做", a.extra)
+        make_video(DAY, step_pick(DAY, a.extra)); return
+    ROOTDAY = f"{D}/days/{TODAY.isoformat()}"; os.makedirs(ROOTDAY, exist_ok=True)
+    if os.path.exists(f"{ROOTDAY}/DONE"):
+        log("今天已經做好了"); return
+    log("== AI 晶片日報", TODAY)
+    log("1 選片（各領域）"); sel = select_today(ROOTDAY)
+    log(f"  今天做 {len(sel['picks'])} 支：" + "、".join(p["category_name"] for p in sel["picks"]))
+    failed = []
+    for p in sel["picks"]:
+        DAY = f"{ROOTDAY}/{p['order']}_{p['category']}"; os.makedirs(DAY, exist_ok=True)
+        if os.path.exists(f"{DAY}/DONE"):
+            continue
+        if not os.path.exists(f"{DAY}/pick.json"):
+            jsave(p, f"{DAY}/pick.json")
+        try:
+            make_video(DAY, p)
+        except BaseException as e:
+            if isinstance(e, KeyboardInterrupt):
+                raise
+            failed.append(p["category_name"]); log("  ❌ 失敗：", p["category_name"], str(e)[:300])
+    if failed:
+        raise SystemExit("有影片沒做成：" + "、".join(failed) + "（稍後重試會從斷掉的地方接著做）")
+    open(f"{ROOTDAY}/DONE", "w").write("ok")
+    log("今天全部完成")
 
 
 if __name__ == "__main__":
