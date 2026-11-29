@@ -3,7 +3,7 @@
 ROOT="$HOME/claude-ai-video-summary"; D="$ROOT/daily"; W="$HOME/.video-worker"; V="$W/venv-daily"; PY="$V/bin/python"
 export PATH="$HOME/.deno/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 TODAY=$(date +%F)
-if [ -f "$D/days/$TODAY/DONE" ] && [[ " $* " != *" --extra "* ]]; then exit 0; fi
+if [ -f "$D/days/$TODAY/DONE" ] && [[ " $* " != *" --extra "* && " $* " != *" --backlog"* ]]; then exit 0; fi
 LOCK="$W/daily.lock"
 if [ -d "$LOCK" ] && [ -n "$(find "$LOCK" -maxdepth 0 -mmin +300 2>/dev/null)" ]; then rmdir "$LOCK"; fi
 mkdir "$LOCK" 2>/dev/null || exit 0
@@ -17,6 +17,12 @@ mkdir -p "$D/logs"; LOG="$D/logs/$TODAY.log"
   command -v deno >/dev/null || curl -fsSL https://deno.land/install.sh | sh -s -- -y >/dev/null 2>&1
   caffeinate -i "$PY" "$D/run_daily.py" "$@"
   rc=$?
+  # 週末：主影片做好後，從待看清單再加做一支（每天最多一次）
+  if [ $rc -eq 0 ] && [ $# -eq 0 ] && [ "$(date +%u)" -ge 6 ] && [ ! -f "$D/days/$TODAY/BACKLOG_TRIED" ]; then
+    touch "$D/days/$TODAY/BACKLOG_TRIED"
+    echo "==== 週末加做（待看清單）"
+    caffeinate -i "$PY" "$D/run_daily.py" --backlog
+  fi
   echo "==== 結束 rc=$rc $(date)"
   if [ $rc -ne 0 ]; then
     osascript -e "display notification \"今天的影片沒做成，稍後會再試。紀錄：daily/logs/$TODAY.log\" with title \"AI 晶片日報失敗\""

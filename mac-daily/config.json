@@ -1,5 +1,5 @@
 {
- "說明": "頻道清單可以自己增減；min_minutes＝只挑超過幾分鐘的影片；max_age_days＝優先挑幾天內的新片，找不到再放寬到 fallback_age_days。 preferences＝選片偏好順序；不在清單的頻道需訂閱數 ≥ min_followers_unlisted 才會考慮，30 天內被選中 2 次會自動加入清單。",
+ "說明": "頻道清單可以自己增減；min_minutes＝只挑超過幾分鐘的影片；max_age_days＝優先挑幾天內的新片，找不到再放寬到 fallback_age_days。 preferences＝選片偏好順序；不在清單的頻道需訂閱數 ≥ min_followers_unlisted 才會考慮，30 天內被選中 2 次會自動加入清單。 待看清單：前幾名沒被選到且總分 ≥ backlog_min_total 的片，保留 backlog_days 天，每天仍可被選；週末（weekend_extra）會從清單加做一支。",
  "channels": [
   {
    "name": "All-In Podcast",
@@ -52,12 +52,15 @@
  "target_minutes": "12～15",
  "copy_to": "~/Library/Mobile Documents/com~apple~CloudDocs/AI晶片日報",
  "keep_sources_days": 7,
- "preferences": "1 晶片與資料中心硬體（GPU、TPU、先進製程、封裝、電力與散熱）；2 AI 公司策略與產業版圖；3 AI 研究突破與模型能力；4 投資與市場",
+ "preferences": "1 晶片與資料中心硬體（GPU、TPU、先進製程、封裝、電力與散熱）；2 AI 公司策略與產業版圖；3 AI 研究突破與模型能力；4 投資與市場。另外：專家對 AI 風險、管制與社會衝擊的深度討論也值得看（KY 11/29 回饋）",
  "min_followers_unlisted": 50000,
  "news_queries": [
   "AI chips",
   "Nvidia OR TSMC OR semiconductor",
   "OpenAI OR Anthropic OR \"Google Gemini\"",
   "AI data center"
- ]
+ ],
+ "backlog_days": 21,
+ "backlog_min_total": 22,
+ "weekend_extra": true
 }

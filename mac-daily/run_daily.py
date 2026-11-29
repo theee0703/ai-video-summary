@@ -83,6 +83,24 @@ def flat_list(url, n):
     return (json.loads(r.stdout).get("entries") or []) if r.returncode == 0 else None
 
 
+def load_backlog():
+    bl = jload(f"{D}/backlog.json", [])
+    return [b for b in bl if (TODAY - datetime.date.fromisoformat(b["added"])).days <= CFG.get("backlog_days", 21)]
+
+
+def save_backlog(rest, byid, exclude=None):
+    """前幾名裡沒被選到、分數夠高的，放進待看清單（已在清單的更新分數）。"""
+    bl = {b["id"]: b for b in load_backlog()}
+    for r in rest:
+        if r.get("total", 0) >= CFG.get("backlog_min_total", 22) and r["id"] in byid:
+            x = byid[r["id"]]
+            keep = {k: x[k] for k in ("id", "channel", "channel_url", "handle", "listed", "followers", "title", "minutes", "age_days", "chapters", "desc") if k in x}
+            bl[r["id"]] = dict(keep, total=r.get("total"), reason=r.get("reason", ""), added=bl.get(r["id"], {}).get("added", TODAY.isoformat()))
+    bl.pop(exclude, None)
+    hist = {h["id"] for h in jload(f"{D}/history.json", [])}
+    jsave(sorted([b for b in bl.values() if b["id"] not in hist], key=lambda b: -(b.get("total") or 0)), f"{D}/backlog.json")
+
+
 def step_pick(DAY, forced):
     p = f"{DAY}/pick.json"
     if os.path.exists(p):
@@ -137,12 +155,16 @@ def step_pick(DAY, forced):
         pool = [x for x in details if x["age_days"] <= max_age]
         if pool:
             break
+    # 待看清單：之前高分但沒被選到的片，21 天內都還有機會
+    backlog = [b for b in load_backlog() if b["id"] not in hist]
+    ids = {x["id"] for x in pool}
+    pool += [dict(b, backlog=True) for b in backlog if b["id"] not in ids]
     if not pool:
         raise SystemExit("找不到符合條件的新影片（近期都沒有新長片）")
     recent = [h for h in history if (TODAY - datetime.date.fromisoformat(h["date"][:10])).days <= 7]
     listing = "\n".join(
-        f"- id={x['id']}｜{x['channel']}（{'常用頻道' if x['listed'] else '搜尋找到，訂閱 ' + str(x['followers'])}）｜{x['title']}｜{x['minutes']} 分鐘｜{x['age_days']} 天前"
-        f"\n  章節：{x['chapters'][:500] or '無'}\n  簡介：{x['desc'][:400]}" for x in pool)
+        f"- id={x['id']}｜{x['channel']}（{'常用頻道' if x['listed'] else '搜尋找到，訂閱 ' + str(x['followers'])}）｜{x['title']}｜{x['minutes']} 分鐘｜{x.get('age_days', '?')} 天前{'｜待看清單（之前高分沒選到，不因較舊扣分）' if x.get('backlog') else ''}"
+        f"\n  章節：{x.get('chapters', '')[:500] or '無'}\n  簡介：{x.get('desc', '')[:400]}" for x in pool)
     ans = G.gen_json(f"""你在挑今天要濃縮成 12～15 分鐘繁中解說的一支英文長影片。目標：在有限時間內，先聽到最值得聽的內容。
 內容偏好（由高到低）：{CFG.get('preferences', '')}
 這幾天的產業大事：
@@ -166,8 +188,12 @@ total＝重要性×2＋資訊密度×2＋偏好×2＋來賓份量＋新鮮度。
     if not ranking:
         ranking = [dict(id=pool[0]["id"], total=0, reason="打分失敗，取最新一支", title=pool[0]["title"],
                         channel=pool[0]["channel"], minutes=pool[0]["minutes"])]
+    save_backlog(ranking[1:], byid, exclude=ranking[0]["id"])
     x = byid[ranking[0]["id"]]
-    pick = dict(id=x["id"], channel=x["channel"], channel_url=x["channel_url"], handle=x["handle"], listed=x["listed"],
+    if not x.get("desc"):
+        m = meta(x["id"]) or {}
+        x["desc"] = (m.get("description") or "")[:1500]
+    pick = dict(id=x["id"], channel=x["channel"], channel_url=x.get("channel_url", ""), handle=x.get("handle", ""), listed=x.get("listed", False),
                 title=x["title"], minutes=x["minutes"], reason=ranking[0].get("reason", ""), desc=x["desc"],
                 events=ev.get("events", []), ranking=ranking[:3])
     md = ["# 今日選片", "", "## 這幾天的大事"] + [f"- {e}" for e in pick["events"]] + ["", "## 前三名"]
@@ -265,7 +291,7 @@ def step_plan(DAY, pick, words):
 片段時間用「秒」（數字），對照逐字稿每行開頭的 [秒數]。
 
 只輸出 JSON：
-{{"show": "節目中文或英文名", "speakers": ["主要講者英文名"], "title_zh": "這集的中文標題（不超過 24 字）",
+{{"show": "節目中文或英文名", "speakers": ["主要講者英文名"], "title_zh": "這集的中文標題（不超過 24 字；只能用逐字稿或簡介裡真的出現的人名、公司名）",
  "intro": [句子...], "highlights": [{{"start": 秒, "end": 秒, "why": "一句中文"}}],
  "bridge": [句子...],
  "chapters": [{{"title": "...", "narration": [句子...], "clips": [{{"start": 秒, "end": 秒}}]}}],
@@ -590,10 +616,17 @@ def step_deliver(DAY, pick, plan, final):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--video"); ap.add_argument("--day")
     ap.add_argument("--extra", help="加做指定影片（不影響當天主影片）")
+    ap.add_argument("--backlog", action="store_true", help="從待看清單挑分數最高的一支加做（週末用）")
     a = ap.parse_args()
     global TODAY
     if a.day:
         TODAY = datetime.date.fromisoformat(a.day)
+    if a.backlog:
+        hist = {h["id"] for h in jload(f"{D}/history.json", [])}
+        bl = [b for b in load_backlog() if b["id"] not in hist]
+        if not bl:
+            log("待看清單是空的，週末加做略過"); return
+        a.extra = bl[0]["id"]
     if a.extra:
         a.video = a.extra
     DAY = f"{D}/days/{TODAY.isoformat()}" + (f"_{a.extra}" if a.extra else ""); os.makedirs(DAY, exist_ok=True)
