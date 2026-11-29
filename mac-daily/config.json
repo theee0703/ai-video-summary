@@ -52,7 +52,7 @@
  "target_minutes": "12～15",
  "copy_to": "~/Library/Mobile Documents/com~apple~CloudDocs/AI晶片日報",
  "keep_sources_days": 7,
- "preferences": "1 晶片與資料中心硬體（GPU、TPU、先進製程、封裝、電力與散熱）；2 AI 公司策略與產業版圖；3 AI 研究突破與模型能力；4 投資與市場。另外：專家對 AI 風險、管制與社會衝擊的深度討論也值得看（KY 11/29 回饋）",
+ "preferences": "1 晶片與資料中心硬體（GPU、TPU、先進製程、封裝、電力與散熱）；2 AI 公司策略與產業版圖；3 AI 研究突破與模型能力；4 投資與市場",
  "min_followers_unlisted": 50000,
  "news_queries": [
   "AI chips",

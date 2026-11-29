@@ -196,9 +196,10 @@ total＝重要性×2＋資訊密度×2＋偏好×2＋來賓份量＋新鮮度。
     pick = dict(id=x["id"], channel=x["channel"], channel_url=x.get("channel_url", ""), handle=x.get("handle", ""), listed=x.get("listed", False),
                 title=x["title"], minutes=x["minutes"], reason=ranking[0].get("reason", ""), desc=x["desc"],
                 events=ev.get("events", []), ranking=ranking[:3])
-    md = ["# 今日選片", "", "## 這幾天的大事"] + [f"- {e}" for e in pick["events"]] + ["", "## 前三名"]
+    md = ["# 今日選片", "", f"候選 {len(pool)} 支（其中待看清單 {sum(1 for x in pool if x.get('backlog'))} 支）；打分：重要性×2＋資訊密度×2＋偏好×2＋來賓份量＋新鮮度，滿分 35", "", "## 這幾天的大事"] + [f"- {e}" for e in pick["events"]] + ["", "## 前三名"]
     for i, r in enumerate(ranking[:3], 1):
-        md.append(f"{i}. {r['title']}（{r['channel']}，{r['minutes']} 分鐘）總分 {r.get('total')}：{r.get('reason', '')}")
+        sc = "、".join(f"{k}{v}" for k, v in (r.get("scores") or {}).items())
+        md.append(f"{i}. {r['title']}（{r['channel']}，{r['minutes']} 分鐘）總分 {r.get('total')}（{sc}）：{r.get('reason', '')}")
         md.append(f"   https://www.youtube.com/watch?v={r['id']}　加做這支：bash ~/claude-ai-video-summary/daily/daily.sh --extra {r['id']}")
     open(f"{DAY}/選片.md", "w", encoding="utf-8").write("\n".join(md) + "\n")
     jsave(pick, p); return pick
