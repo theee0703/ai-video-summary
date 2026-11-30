@@ -124,7 +124,8 @@ def step_pick(DAY, forced):
     minutes = round(m["duration"] / 60)
     pick = dict(id=forced, channel=m.get("channel") or m.get("uploader", ""), title=m["title"], minutes=minutes,
                 reason="手動指定", desc=(m.get("description") or "")[:1500], channel_url=m.get("channel_url", ""),
-                category=cat, **sizing(cat, minutes))
+                category=cat, category_name=next((c["name"] for c in cats() if c["key"] == cat), "") + "加做",
+                order="", **sizing(cat, minutes))
     jsave(pick, p); return pick
 
 
@@ -135,7 +136,7 @@ def select_today(ROOTDAY):
         return jload(p)
     history = jload(f"{D}/history.json", [])
     hist = {h["id"] for h in history}
-    catdesc = "\n".join(f"- {c['key']}：{c['name']}" for c in cats())
+    catdesc = "\n".join(f"- {c['key']}：{c['name']}" + (f"（{c['desc']}）" if c.get("desc") else "") for c in cats())
     # (1) 這幾天的大事＋各領域搜尋關鍵字
     heads = news_headlines()
     log(f"  讀到 {len(heads)} 則近 3 天新聞標題")
@@ -623,7 +624,7 @@ def step_render(DAY, pick, plan, clips):
         files.append(out)
         log("  合成", sid)
     open(f"{TMP}/list.txt", "w").write("".join(f"file '{f}'\n" for f in files))
-    safe = re.sub(r"[\\/:*?\"<>|]", "", plan.get("title_zh", pick["id"]))[:30]
+    safe = re.sub(r"[\\/:*?\"<>|]", "", plan.get("title_zh", pick["id"]))[:60]
     cat = (str(pick.get("order", "")) + pick["category_name"] + "_") if pick.get("category_name") else ""
     final = f"{ROOT}/out/daily/{TODAY.isoformat()}_{cat}{safe}.mp4"
     os.makedirs(os.path.dirname(final), exist_ok=True)
