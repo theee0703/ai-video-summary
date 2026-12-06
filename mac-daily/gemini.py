@@ -95,7 +95,10 @@ def transcribe(path):
     body = {"contents": [{"parts": [{"inlineData": {"mimeType": "audio/wav", "data": b64}},
                                     {"text": "逐字聽寫這段音檔。中文用繁體字；聽到英文就照英文拼寫，聽到中文音譯就寫中文字。只輸出聽寫文字。"}]}]}
     r = retry(lambda: _call(f"{m}:generateContent", body, 180), "聽寫")
-    return "".join(p.get("text", "") for p in r["candidates"][0]["content"]["parts"])
+    try:  # 偶爾 Gemini 不回內容（例如被擋），當作聽不到，不讓整支影片失敗
+        return "".join(p.get("text", "") for p in r["candidates"][0]["content"]["parts"])
+    except (KeyError, IndexError):
+        return ""
 
 
 def wav_dur(p):

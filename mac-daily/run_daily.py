@@ -165,7 +165,7 @@ def select_today(ROOTDAY):
     log(f"  符合長度的候選 {len(cands)} 支，讀取詳細資料")
     details, why = [], {"太舊": 0, "小頻道": 0, "讀不到": 0}
     from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(6) as ex:
+    with ThreadPoolExecutor(3) as ex:
         metas = list(ex.map(meta, list(cands)[:160]))
     for vid, m in zip(list(cands)[:160], metas):
         if not m:
@@ -668,6 +668,19 @@ def step_deliver(DAY, pick, plan, final):
     log("完成：", final, copied)
 
 
+def wait_network(max_min=20):
+    """Mac 剛從睡眠醒來時常常還沒連上網路：最多等 20 分鐘。"""
+    import urllib.request
+    for k in range(max_min * 2):
+        try:
+            urllib.request.urlopen("https://www.youtube.com", timeout=10); return
+        except Exception:
+            if k == 0:
+                log("  網路還沒好，等待中…")
+            time.sleep(30)
+    raise SystemExit("網路一直連不上")
+
+
 def make_video(DAY, pick):
     log(f"== {pick.get('category_name', '加做')}｜{pick['channel']}｜{pick['title']}｜{pick['minutes']} 分鐘")
     log("2 下載"); step_fetch(DAY, pick)
@@ -704,6 +717,7 @@ def main():
             log("這支已經做好了"); return
         log("== 加做", a.extra)
         make_video(DAY, step_pick(DAY, a.extra)); return
+    wait_network()
     ROOTDAY = f"{D}/days/{TODAY.isoformat()}"; os.makedirs(ROOTDAY, exist_ok=True)
     if os.path.exists(f"{ROOTDAY}/DONE"):
         log("今天已經做好了"); return
