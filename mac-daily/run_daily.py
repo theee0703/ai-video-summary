@@ -144,7 +144,7 @@ def select_today(ROOTDAY):
 請整理出最重要的 6 件事（繁體中文，各一句），並為每個領域各寫 2 個英文 YouTube 搜尋關鍵字，用來找「深入討論這些大事或該領域的長篇訪談、podcast」。
 領域：
 {catdesc}
-只輸出 JSON：{{"events": ["..."], "queries": {{"chips": ["..", ".."], "industry": [..], "research": [..], "invest": [..]}}}}
+只輸出 JSON：{{"events": ["..."], "queries": {{{", ".join(f'"{c["key"]}": ["..", ".."]' for c in cats())}}}}}
 標題：
 """ + "\n".join(heads), "整理大事") if heads else {"events": [], "queries": {}}
     # (2) 候選：固定頻道＋各領域搜尋＋待看清單
@@ -192,7 +192,7 @@ def select_today(ROOTDAY):
     recent = [h for h in history if (TODAY - datetime.date.fromisoformat(h["date"][:10])).days <= 7]
     listing = "\n".join(
         f"- id={x['id']}｜{x['channel']}（{'常用頻道' if x.get('listed') else '搜尋找到，訂閱 ' + str(x.get('followers', '?'))}）｜{x['title']}｜{x['minutes']} 分鐘｜{x.get('age_days', '?')} 天前"
-        f"{'｜待看清單（之前高分沒選到，不因較舊扣分）' if x.get('backlog') else ''}"
+        f"{'｜待看清單（之前沒被選中，上次總分 ' + str(x.get('total', '?')) + '；新鮮度照常只看主題有沒有跟最近 7 天做過的重複，不要因為在清單裡就加分）' if x.get('backlog') else ''}"
         f"\n  章節：{x.get('chapters', '')[:400] or '無'}\n  簡介：{x.get('desc', '')[:350]}" for x in details)
     ans = G.gen_json(f"""你在替每天的學習影片選片。每個領域各選一支英文長影片濃縮成繁中解說。
 領域：
@@ -204,6 +204,7 @@ def select_today(ROOTDAY):
 
 請對「每一支」候選：
 - category：歸到最符合的一個領域 key（都不相關就填 none）
+- 同一支片若列出「上次總分」，除非這幾天的大事讓它變得更重要或更不重要，分數應該接近上次
 - 各給 1～5 分：重要性（是否談到這幾天的大事、或影響大的題目）、資訊密度（從章節與簡介判斷有沒有新資訊、數字、具體觀點，而不是閒聊或宣傳）、來賓份量（公司執行長、創辦人、研究者、一線投資人等第一手說法較高）、新鮮度（跟最近 7 天做過的主題重複就低）
 - total＝重要性×2＋資訊密度×2＋來賓份量＋新鮮度（滿分 30）
 - reason：一句繁體中文理由

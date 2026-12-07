@@ -79,6 +79,21 @@
    "name": "Big Technology Podcast",
    "url": "https://www.youtube.com/@BigTechnologyPodcast/videos",
    "added": "2026-11-29 補投資與晶片來源"
+  },
+  {
+   "name": "Lenny's Podcast",
+   "url": "https://www.youtube.com/@LennysPodcast/videos",
+   "added": "2026-12-07 企業 AI 轉型來源"
+  },
+  {
+   "name": "How I AI",
+   "url": "https://www.youtube.com/@howiaipodcast/videos",
+   "added": "2026-12-07 企業 AI 轉型來源"
+  },
+  {
+   "name": "Every (AI & I)",
+   "url": "https://www.youtube.com/@every/videos",
+   "added": "2026-12-07 企業 AI 轉型來源"
   }
  ],
  "min_minutes": 20,
@@ -125,6 +140,14 @@
    "target": "8～10",
    "chapters": "5～7",
    "clips": "4～6"
+  },
+  {
+   "key": "transform",
+   "name": "企業AI轉型與工作模式",
+   "desc": "公司實際怎麼用 AI 與 AI 代理改造內部工作流程、組織分工、工程開發與營運；有具體做法、數字與教訓的案例優先，一般產品介紹或募資新聞不算",
+   "target": "10～12",
+   "chapters": "6～8",
+   "clips": "5～7"
   }
  ],
  "category_min_total": 20
