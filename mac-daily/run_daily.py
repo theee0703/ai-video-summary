@@ -136,7 +136,7 @@ def select_today(ROOTDAY):
         return jload(p)
     history = jload(f"{D}/history.json", [])
     hist = {h["id"] for h in history}
-    catdesc = "\n".join(f"- {c['key']}：{c['name']}" + (f"（{c['desc']}）" if c.get("desc") else "") for c in cats())
+    catdesc = "\n".join(f"- {c['key']}：{c['name']}" + (f"（{c['desc']}）" if c.get("desc") else "") + (f"。搜尋關鍵字：{c['query_hint']}" if c.get("query_hint") else "") for c in cats())
     # (1) 這幾天的大事＋各領域搜尋關鍵字
     heads = news_headlines()
     log(f"  讀到 {len(heads)} 則近 3 天新聞標題")
@@ -213,8 +213,8 @@ def select_today(ROOTDAY):
 只輸出 JSON：{{"items": [{{"id": "...", "category": "...", "scores": {{"重要性": n, "資訊密度": n, "來賓份量": n, "新鮮度": n}}, "total": n, "reason": "..."}}]}}""", "挑片打分", temperature=0.3)
     byid = {x["id"]: x for x in details}
     scored = []
-    for r in ans.get("items", []):
-        if r.get("id") in byid and r.get("category") in {c["key"] for c in cats()}:
+    for r in (ans if isinstance(ans, list) else ans.get("items", [])):
+        if isinstance(r, dict) and r.get("id") in byid and r.get("category") in {c["key"] for c in cats()}:
             x = byid[r["id"]]
             scored.append(dict(r, title=x["title"], channel=x["channel"], minutes=x["minutes"]))
     scored.sort(key=lambda r: -(r.get("total") or 0))
@@ -355,6 +355,9 @@ def step_plan(DAY, pick, words):
 逐字稿（[秒數] 英文，機器字幕沒有標點，可能有聽錯的人名）：
 {transcript_text(words)}"""
     plan = G.gen_json(prompt, "寫稿")
+    if isinstance(plan, list):
+        plan = next((x for x in plan if isinstance(x, dict) and "chapters" in x), None) or SystemExit("寫稿格式錯誤")
+        if isinstance(plan, SystemExit): raise plan
     plan = validate_plan(plan, total)
     jsave(plan, p); return plan
 
@@ -443,8 +446,10 @@ def step_subs(DAY, plan, words):
 只輸出 JSON：{{"items": [{{"id": "...", "en": "...", "zh": "..."}}]}}，id 與輸入一一對應。
 輸入：
 {json.dumps(batch, ensure_ascii=False)}""", "翻譯字幕", temperature=0.3)
-        for it in ans.get("items", []):
-            zh[it["id"]] = it
+        its = ans if isinstance(ans, list) else ans.get("items", [])  # Gemini 偶爾直接回傳清單
+        for it in its:
+            if isinstance(it, dict) and "id" in it:
+                zh[it["id"]] = it
     for c in clips:
         for x in c["chunks"]:
             t = zh.get(x["id"], {})

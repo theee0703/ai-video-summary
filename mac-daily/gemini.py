@@ -66,6 +66,8 @@ def gen_json(prompt, tag="寫稿", temperature=0.6):
                 txt = "".join(p.get("text", "") for p in r["candidates"][0]["content"]["parts"])
                 txt = re.sub(r"^```(?:json)?|```$", "", txt.strip()).strip()
                 out = json.loads(txt)
+                if isinstance(out, list) and len(out) == 1 and isinstance(out[0], dict):
+                    out = out[0]  # Gemini 偶爾把物件包在清單裡
                 print(f"  {tag}：使用 {m.split('/')[-1]}", flush=True)
                 return out
             except Exception as e:

@@ -92,8 +92,23 @@
   },
   {
    "name": "Every (AI & I)",
-   "url": "https://www.youtube.com/@every/videos",
+   "url": "https://www.youtube.com/@EveryInc/videos",
    "added": "2026-12-07 企業 AI 轉型來源"
+  },
+  {
+   "name": "Asianometry",
+   "url": "https://www.youtube.com/@Asianometry/videos",
+   "added": "2026-12-09 晶片硬體技術來源"
+  },
+  {
+   "name": "SemiAnalysis",
+   "url": "https://www.youtube.com/@SemiAnalysis/videos",
+   "added": "2026-12-09 晶片硬體技術來源"
+  },
+  {
+   "name": "High Yield",
+   "url": "https://www.youtube.com/@HighYield/videos",
+   "added": "2026-12-09 晶片硬體技術來源"
   }
  ],
  "min_minutes": 20,
@@ -118,7 +133,8 @@
    "target": "12～15",
    "chapters": "7～10",
    "clips": "6～9",
-   "desc": "含晶片技術、資料中心、能源與散熱，以及晶片出口管制、產業政策與投資人對晶片產業的觀點"
+   "desc": "含晶片技術、資料中心、能源與散熱，以及晶片出口管制、產業政策與投資人對晶片產業的觀點",
+   "query_hint": "至少 1 個關鍵字要找晶片技術本身（GPU/TPU 架構、HBM 記憶體、先進封裝、製程、資料中心供電與散熱），不要只找新聞事件"
   },
   {
    "key": "industry",
