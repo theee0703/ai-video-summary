@@ -698,6 +698,9 @@ def make_video(DAY, pick):
     log(f"== {pick.get('category_name', '加做')}｜{pick['channel']}｜{pick['title']}｜{pick['minutes']} 分鐘")
     log("2 下載"); step_fetch(DAY, pick)
     log("3 逐字稿"); words = step_transcript(DAY); log(f"  {len(words)} 字")
+    if pick.get("range"):  # 只整理原片某一段
+        rs, re_ = pick["range"]; words = [w for w in words if rs <= w[0] <= re_]
+        log(f"  只取 {mmss(rs)}～{mmss(re_)}：{len(words)} 字")
     log("4 寫稿"); plan = step_plan(DAY, pick, words)
     clip_sec = sum(c["end"] - c["start"] for ch in plan["chapters"] for c in ch["clips"])
     log(f"  {len(plan['chapters'])} 段，原片約 {clip_sec / 60:.1f} 分鐘")
@@ -711,6 +714,7 @@ def make_video(DAY, pick):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--day")
     ap.add_argument("--extra", help="加做指定影片 id")
+    ap.add_argument("--range", help="只整理原片某一段，格式 起秒-終秒，例如 4960-5390")
     ap.add_argument("--backlog", action="store_true", help="從待看清單挑分數最高的一支加做")
     a = ap.parse_args()
     global TODAY
@@ -725,11 +729,17 @@ def main():
             log("待看清單是空的，略過"); return
         a.extra = bl[0]["id"]
     if a.extra:
-        DAY = f"{D}/days/{TODAY.isoformat()}_{a.extra}"; os.makedirs(DAY, exist_ok=True)
+        DAY = f"{D}/days/{TODAY.isoformat()}_{a.extra}" + (f"_{a.range}" if a.range else ""); os.makedirs(DAY, exist_ok=True)
         if os.path.exists(f"{DAY}/DONE"):
             log("這支已經做好了"); return
-        log("== 加做", a.extra)
-        make_video(DAY, step_pick(DAY, a.extra)); return
+        log("== 加做", a.extra, a.range or "")
+        pick = step_pick(DAY, a.extra)
+        if a.range and not pick.get("range"):
+            rs, re_ = (float(x) for x in a.range.split("-"))
+            pick.update(range=[rs, re_], minutes=round((re_ - rs) / 60), target="4～6", chapters="3～4", clips="2～3",
+                        desc=f"（這次只整理原片 {mmss(rs)}～{mmss(re_)} 這一段，不是整集；開場要說明這是全長 {pick['minutes']} 分鐘訪談中的一段）" + pick.get("desc", ""))
+            jsave(pick, f"{DAY}/pick.json")
+        make_video(DAY, pick); return
     wait_network()
     ROOTDAY = f"{D}/days/{TODAY.isoformat()}"; os.makedirs(ROOTDAY, exist_ok=True)
     if os.path.exists(f"{ROOTDAY}/DONE"):
