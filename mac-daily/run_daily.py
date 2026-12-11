@@ -190,11 +190,15 @@ def select_today(ROOTDAY):
     if not details:
         raise SystemExit("找不到符合條件的新影片")
     recent = [h for h in history if (TODAY - datetime.date.fromisoformat(h["date"][:10])).days <= 7]
-    listing = "\n".join(
-        f"- id={x['id']}｜{x['channel']}（{'常用頻道' if x.get('listed') else '搜尋找到，訂閱 ' + str(x.get('followers', '?'))}）｜{x['title']}｜{x['minutes']} 分鐘｜{x.get('age_days', '?')} 天前"
+    def fmt(x):
+        return (f"- id={x['id']}｜{x['channel']}（{'常用頻道' if x.get('listed') else '搜尋找到，訂閱 ' + str(x.get('followers', '?'))}）｜{x['title']}｜{x['minutes']} 分鐘｜{x.get('age_days', '?')} 天前"
         f"{'｜待看清單（之前沒被選中，上次總分 ' + str(x.get('total', '?')) + '；新鮮度照常只看主題有沒有跟最近 7 天做過的重複，不要因為在清單裡就加分）' if x.get('backlog') else ''}"
-        f"\n  章節：{x.get('chapters', '')[:400] or '無'}\n  簡介：{x.get('desc', '')[:350]}" for x in details)
-    ans = G.gen_json(f"""你在替每天的學習影片選片。每個領域各選一支英文長影片濃縮成繁中解說。
+        f"\n  章節：{x.get('chapters', '')[:400] or '無'}\n  簡介：{x.get('desc', '')[:350]}")
+
+    scored_raw = []
+    for k in range(0, len(details), 12):  # 分批打分，避免候選太多時 Gemini 回答被截斷
+        listing = "\n".join(fmt(x) for x in details[k:k + 12])
+        part = G.gen_json(f"""你在替每天的學習影片選片。每個領域各選一支英文長影片濃縮成繁中解說。
 領域：
 {catdesc}
 這幾天的大事：
@@ -211,6 +215,9 @@ def select_today(ROOTDAY):
 候選：
 {listing}
 只輸出 JSON：{{"items": [{{"id": "...", "category": "...", "scores": {{"重要性": n, "資訊密度": n, "來賓份量": n, "新鮮度": n}}, "total": n, "reason": "..."}}]}}""", "挑片打分", temperature=0.3)
+        scored_raw += part if isinstance(part, list) else part.get("items", [])
+    log(f"  打分完成 {len(scored_raw)}／{len(details)} 支")
+    ans = {"items": scored_raw}
     byid = {x["id"]: x for x in details}
     scored = []
     for r in (ans if isinstance(ans, list) else ans.get("items", [])):

@@ -109,6 +109,21 @@
    "name": "High Yield",
    "url": "https://www.youtube.com/@HighYield/videos",
    "added": "2026-12-09 晶片硬體技術來源"
+  },
+  {
+   "name": "The Compound (Animal Spirits / TCAF)",
+   "url": "https://www.youtube.com/@TheCompoundNews/videos",
+   "added": "2026-12-09 投資類來源"
+  },
+  {
+   "name": "Prof G Markets",
+   "url": "https://www.youtube.com/@profgmarkets/videos",
+   "added": "2026-12-09 投資類來源"
+  },
+  {
+   "name": "Aswath Damodaran",
+   "url": "https://www.youtube.com/@AswathDamodaranonValuation/videos",
+   "added": "2026-12-09 投資類來源"
   }
  ],
  "min_minutes": 20,
@@ -155,7 +170,9 @@
    "name": "投資與市場",
    "target": "8～10",
    "chapters": "5～7",
-   "clips": "4～6"
+   "clips": "4～6",
+   "desc": "AI 與科技股的估值、資金流向、總體經濟與市場結構的深度討論；個人理財入門、新手問答不算",
+   "query_hint": "找 AI 與科技股估值、資金流向、總經的深度訪談或分析，不要個人理財入門"
   },
   {
    "key": "transform",
