@@ -715,6 +715,7 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--day")
     ap.add_argument("--extra", help="加做指定影片 id")
     ap.add_argument("--range", help="只整理原片某一段，格式 起秒-終秒，例如 4960-5390")
+    ap.add_argument("--long", action="store_true", help="加做長版：20～25 分鐘，多保留講者觀點與原話")
     ap.add_argument("--backlog", action="store_true", help="從待看清單挑分數最高的一支加做")
     a = ap.parse_args()
     global TODAY
@@ -729,7 +730,7 @@ def main():
             log("待看清單是空的，略過"); return
         a.extra = bl[0]["id"]
     if a.extra:
-        DAY = f"{D}/days/{TODAY.isoformat()}_{a.extra}" + (f"_{a.range}" if a.range else ""); os.makedirs(DAY, exist_ok=True)
+        DAY = f"{D}/days/{TODAY.isoformat()}_{a.extra}" + (f"_{a.range}" if a.range else "") + ("_long" if a.long else ""); os.makedirs(DAY, exist_ok=True)
         if os.path.exists(f"{DAY}/DONE"):
             log("這支已經做好了"); return
         log("== 加做", a.extra, a.range or "")
@@ -738,6 +739,11 @@ def main():
             rs, re_ = (float(x) for x in a.range.split("-"))
             pick.update(range=[rs, re_], minutes=round((re_ - rs) / 60), target="4～6", chapters="3～4", clips="2～3",
                         desc=f"（這次只整理原片 {mmss(rs)}～{mmss(re_)} 這一段，不是整集；開場要說明這是全長 {pick['minutes']} 分鐘訪談中的一段）" + pick.get("desc", ""))
+            jsave(pick, f"{DAY}/pick.json")
+        if a.long and not pick.get("long"):
+            pick.update(long=True, target="20～25", chapters="10～12", clips="10～13",
+                        category_name=pick.get("category_name", "").replace("加做", "") + "長版",
+                        desc="（這次是長版：重點放在主持人與來賓各自的觀點、論證與舉例，旁白要講清楚誰主張什麼、理由是什麼、彼此哪裡同意或不同意；多保留能代表其觀點的原話片段）" + pick.get("desc", ""))
             jsave(pick, f"{DAY}/pick.json")
         make_video(DAY, pick); return
     wait_network()
