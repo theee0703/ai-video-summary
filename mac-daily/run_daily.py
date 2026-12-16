@@ -669,16 +669,14 @@ def step_deliver(DAY, pick, plan, final):
     others = "；".join(f"{i}. {r['title'][:28]}" for i, r in enumerate(pick.get("ranking", [])[1:3], 2))
     msg = f"{plan.get('title_zh', pick['title'])}（{pick['channel']}）{copied}" + (f"。其他候選：{others}" if others else "")
     subprocess.run(["osascript", "-e", f'display notification "{msg[:230].replace(chr(34), "")}" with title "AI 晶片日報已完成"'])
-    # 原片只留最近幾天
-    for old in sorted(glob.glob(f"{D}/days/*/src.mp4")):
-        day = os.path.basename(os.path.dirname(old))
-        try:
-            if (TODAY - datetime.date.fromisoformat(day)).days > CFG.get("keep_sources_days", 7):
-                os.remove(old)
-        except Exception:
-            pass
     open(f"{DAY}/DONE", "w").write(final)
     log("完成：", final, copied)
+    # 成片做好就刪掉這支的原片、剪接中間檔、配音（成片在 out/daily/，不動）
+    for p in (f"{DAY}/src.mp4", f"{DAY}/render", f"{DAY}/tts"):
+        try:
+            shutil.rmtree(p) if os.path.isdir(p) else (os.path.exists(p) and os.remove(p))
+        except Exception as e:
+            log("  清除暫存檔失敗（不影響成片）：", p, e)
 
 
 def wait_network(max_min=20):
