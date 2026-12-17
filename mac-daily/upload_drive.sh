@@ -12,9 +12,9 @@ mkdir -p "$(dirname "$LOG")"
   echo "==== 上傳 $(date)"
   if ! command -v rclone >/dev/null; then echo "找不到 rclone"; ok=1
   else
-    rclone copy "$OUT" "$DEST" --include "*.mp4" --exclude "*.tmp.mp4" --retries 3 --low-level-retries 10 --stats-one-line --stats 0 -v 2>&1 | grep -E "Copied|ERROR|NOTICE" | tail -50
+    rclone copy "$OUT" "$DEST" --filter "- *.tmp.mp4" --filter "+ *.mp4" --filter "- *" --retries 3 --low-level-retries 10 --stats-one-line --stats 0 -v 2>&1 | grep -E "Copied|ERROR|NOTICE" | tail -50
     # 比對：本機每一支都要在雲端，而且大小相同
-    rclone check "$OUT" "$DEST" --include "*.mp4" --exclude "*.tmp.mp4" --one-way --size-only 2>&1 | tail -20
+    rclone check "$OUT" "$DEST" --filter "- *.tmp.mp4" --filter "+ *.mp4" --filter "- *" --one-way --size-only 2>&1 | tail -20
     ok=${PIPESTATUS[0]}
   fi
   if [ "$ok" -eq 0 ]; then echo "比對完成：全部已上傳、大小一致"
